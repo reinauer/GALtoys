@@ -36,6 +36,9 @@ See [GALdurino-T76/README.md](GALdurino-T76/README.md).
 
 ## JEDi
 
-JED interpreter for converting non-standard JED files to standard JEDEC format.
+JEDi fixes problematic JED files so they can be used across different
+programmers and programming software, including minipro and GALEP. It
+converts non-standard files into compatible JEDEC formats, repairing
+formatting, missing records and checksums while preserving fuse data.
 See [JEDi/README.md](JEDi/README.md).
 
