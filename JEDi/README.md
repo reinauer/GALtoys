@@ -36,13 +36,22 @@ Identified by `TITL:` header.
 
 ### Universal Programmer
 
-Identified by an `STX` byte plus a `Fuse map produced by universal...` header.
+Identified by an `STX` byte plus a `Fuse map produced by universal...` or
+`Fuse map universal device programmer` header.
 
 | Issue | GALEP-Compatible | Universal Programmer |
 |-------|------------------|----------------------|
 | `QF` token | Required by GALEP import | **Missing** |
 | `L` row widths | Device-specific | Present but must be preserved |
 | Fuse checksum | Must match inserted `QF` span | Often triggers `Fuse CRC!` |
+
+### Other Generators
+
+Files from Galdurino, LabTool-48, Lattice paltogal, GALer, MACHXL and similar
+tools are usually valid JEDEC fields but lack STX/ETX, a device name, or `QP`.
+JEDi reads their `QF`, `QP`, `F`, `L` and `NOTE` fields, honours the default
+fuse state (`F0`/`F1`), keeps their `NOTE` fields, and keeps the original
+header as `NOTE Original header:` lines.
 
 ### GALEP Export
 
@@ -55,6 +64,8 @@ valid and are left untouched.
 gcc -Wall -Wextra -o jedi jedi.c
 ```
 
+Or `make`, and `make test` to run the regression checks.
+
 Or add to minipro build:
 
 ```sh
@@ -64,10 +75,39 @@ make jedi
 ## Usage
 
 ```
-jedi <input.jed> [output.jed]
+jedi [-d device] <input.jed> [output.jed]
 ```
 
 If output filename is omitted, writes to `<input>_fixed.jed`.
+
+### Device name
+
+The `Device:` line is taken from, in order:
+
+1. `-d device` (e.g. `-d GAL16V8`, `-d PAL20L8`).
+2. The input header: `TYPE:` (Wellon), `TITL:` (G540), a `Device` line
+   (GALer, paltogal, CUPL), or the first header line (universal programmer).
+3. The fuse count, for counts that only one GAL type uses:
+
+   | QF | Device |
+   | --- | --- |
+   | 2194 | GAL16V8 |
+   | 2706 | GAL20V8 |
+   | 3274 | GAL20RA10 |
+   | 5892 | GAL22V10 |
+   | 8294 | GAL6001 |
+
+   A header name that disagrees with such a count (paltogal's `G16V8`, or
+   `PAL16L8` on a 2194-fuse map) is replaced by the GAL name, and a `NOTE`
+   records what the header said. ATF and PALCE parts with these counts use
+   the same fuse layout.
+
+PAL fuse counts (2048, 2560, ...) are shared by several architectures, so JEDi
+does not guess those; it warns, writes no `Device:` line, and `-d` names the
+part. A `-d` that contradicts the fuse count is used but warned about.
+
+`QP` is copied from the input; otherwise it comes from the device name or the
+fuse count, and it is left out rather than guessed when neither gives it.
 
 ### Examples
 
@@ -102,16 +142,19 @@ Wrote: U212_fixed.jed
 3. **Corrects QF value** - Determines actual fuse count from L token data
 4. **Calculates checksums** - Proper fuse checksum (C) and file checksum
 5. **Terminates the final record** - Emits the trailing `*` before ETX for strict JEDEC parsers
-6. **Extracts metadata** - Device name from TYPE:/TITL: headers, pin count from QP
+6. **Extracts metadata** - Device name from the header, `-d`, or the fuse count; pin count from QP, the device or the fuse count
 7. **Preserves original row layout** - Universal programmer rows keep their original addresses and widths
+8. **Keeps the original header** - As `NOTE` fields, along with the input's own `NOTE` fields
 
 For universal programmer inputs, JEDi emits a GALEP-compatible suffix-`*`
 layout with inserted `QF/F0/G0` records instead of converting to the minipro
-prefix-`*` dialect.
+prefix-`*` dialect. The header follows GALEP's own exports: a banner line, the
+device line, and `*` before `QF`. minipro reads this too; a header that starts
+with e.g. `16L8` would otherwise look like an `L` field to it.
 
 ## Output Format
 
-For Wellon and G540 inputs, JEDi produces standard JEDEC files:
+For Wellon, G540 and other inputs, JEDi produces standard JEDEC files:
 
 ```
 <STX>
@@ -119,6 +162,8 @@ Device: GAL16V8B
 
 NOTE: Converted from Wellon format by JEDi
 
+*NOTE Original header: MODEL: Wellon programmer
+*NOTE Original header: TYPE:GAL16V8B
 *QP20
 *QF2194
 *F0
